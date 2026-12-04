@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import '../models/doorguard_models.dart';
 import '../services/api_service.dart';
 import 'event_detail_screen.dart';
+import 'live_camera_screen.dart';
 
 class MonitorTab extends StatefulWidget {
   final DoorGuardApiService api;
@@ -490,6 +491,29 @@ class _MonitorTabState extends State<MonitorTab> {
                 ),
               ),
             ),
+          const SizedBox(height: 16),
+
+          // Live Camera quick action button (keeps 3-tab Word layout intact)
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => LiveCameraScreen(initialStreamUrl: ov.heartbeat.streamUrl),
+                ),
+              ),
+              icon: const Icon(Icons.videocam_rounded),
+              label: const Text(
+                'Xem Camera trực tiếp (ESP32-CAM)',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                backgroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              ),
+            ),
+          ),
         ],
       ),
     );

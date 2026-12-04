@@ -150,6 +150,7 @@ function createApp(options = {}) {
           : prev.applied_config_version || 1,
       buzzer_active: body.buzzer_active === true,
       pending_count: typeof body.pending_count === 'number' ? body.pending_count : 0,
+      stream_url: typeof body.stream_url === 'string' ? body.stream_url : prev.stream_url || '',
       health: typeof body.health === 'object' && body.health !== null ? body.health : prev.health || {},
       last_seen: Date.now(),
     };

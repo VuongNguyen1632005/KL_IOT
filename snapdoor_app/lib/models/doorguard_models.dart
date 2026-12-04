@@ -32,6 +32,7 @@ class DeviceHeartbeat {
   final bool buzzerActive;
   final int pendingCount;
   final int lastSeen;
+  final String streamUrl;
   final Map<String, dynamic> health;
 
   const DeviceHeartbeat({
@@ -41,6 +42,7 @@ class DeviceHeartbeat {
     required this.buzzerActive,
     required this.pendingCount,
     required this.lastSeen,
+    this.streamUrl = '',
     required this.health,
   });
 
@@ -53,6 +55,7 @@ class DeviceHeartbeat {
         buzzerActive: false,
         pendingCount: 0,
         lastSeen: 0,
+        streamUrl: '',
         health: {},
       );
     }
@@ -63,6 +66,7 @@ class DeviceHeartbeat {
       buzzerActive: json['buzzer_active'] == true,
       pendingCount: (json['pending_count'] as num?)?.toInt() ?? 0,
       lastSeen: (json['last_seen'] as num?)?.toInt() ?? 0,
+      streamUrl: (json['stream_url'] ?? '').toString(),
       health: (json['health'] is Map)
           ? Map<String, dynamic>.from(json['health'] as Map)
           : const {},

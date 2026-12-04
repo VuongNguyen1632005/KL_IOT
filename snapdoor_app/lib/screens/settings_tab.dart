@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/doorguard_models.dart';
 import '../services/api_service.dart';
+import 'live_camera_screen.dart';
 
 class SettingsTab extends StatefulWidget {
   final DoorGuardApiService api;
@@ -203,6 +204,17 @@ class _SettingsTabState extends State<SettingsTab> {
                   trailing: const Icon(Icons.chevron_right),
                   enabled: !_sendingCmd,
                   onTap: () => _runCommand('test_capture'),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  title: const Text('Camera trực tiếp (MJPEG)'),
+                  subtitle: const Text('Xem luồng video trực tiếp từ ESP32-CAM'),
+                  trailing: const Icon(Icons.videocam_outlined),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => LiveCameraScreen(initialStreamUrl: ov.heartbeat.streamUrl),
+                    ),
+                  ),
                 ),
               ],
             ),
