@@ -1,28 +1,34 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'screens/home_shell.dart';
-
-// Sau khi chạy `flutterfire configure`, bỏ comment 2 dòng dưới:
-// import 'package:firebase_core/firebase_core.dart';
-// import 'firebase_options.dart';
+import 'screens/login_screen.dart';
+import 'services/api_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
-  // Sau khi chạy `flutterfire configure`, bỏ comment khối này:
-  // await Firebase.initializeApp(
-  //   options: DefaultFirebaseOptions.currentPlatform,
-  // );
-
-  runApp(const SnapDoorApp());
+  try {
+    await Firebase.initializeApp();
+  } catch (_) {
+    // Allows running in local/test environments without native Firebase options
+  }
+  runApp(const DoorGuardApp());
 }
 
-class SnapDoorApp extends StatelessWidget {
-  const SnapDoorApp({super.key});
+class DoorGuardApp extends StatefulWidget {
+  const DoorGuardApp({super.key});
+
+  @override
+  State<DoorGuardApp> createState() => _DoorGuardAppState();
+}
+
+class _DoorGuardAppState extends State<DoorGuardApp> {
+  final DoorGuardApiService _api = DoorGuardApiService();
+  bool _loggedIn = false;
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'SnapDoor IoT',
+      title: 'DoorGuard • SnapDoor IoT',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
@@ -39,7 +45,15 @@ class SnapDoorApp extends StatelessWidget {
         useMaterial3: true,
       ),
       themeMode: ThemeMode.system,
-      home: const HomeShell(),
+      home: _loggedIn
+          ? HomeShell(
+              api: _api,
+              onLoggedOut: () => setState(() => _loggedIn = false),
+            )
+          : LoginScreen(
+              api: _api,
+              onLoginSuccess: () => setState(() => _loggedIn = true),
+            ),
     );
   }
 }

@@ -1,7 +1,20 @@
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
+import '../services/api_service.dart';
+import 'event_detail_screen.dart';
+import 'history_tab.dart';
+import 'monitor_tab.dart';
+import 'settings_tab.dart';
 
 class HomeShell extends StatefulWidget {
-  const HomeShell({super.key});
+  final DoorGuardApiService api;
+  final VoidCallback onLoggedOut;
+
+  const HomeShell({
+    super.key,
+    required this.api,
+    required this.onLoggedOut,
+  });
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -11,35 +24,64 @@ class _HomeShellState extends State<HomeShell> {
   int _currentIndex = 0;
 
   static const _titles = [
-    'SnapDoor - Tổng quan',
-    'Lịch sử cảnh báo',
-    'Camera trực tiếp',
+    'DoorGuard',
+    'Lịch sử sự kiện',
+    'Cài đặt',
   ];
+
+  String get _deviceId => widget.api.session?.primaryDeviceId ?? 'esp32-door-01';
+
+  @override
+  void initState() {
+    super.initState();
+    _initFcm();
+  }
+
+  Future<void> _initFcm() async {
+    try {
+      final messaging = FirebaseMessaging.instance;
+      await messaging.requestPermission();
+      final token = await messaging.getToken();
+      if (token != null && token.isNotEmpty) {
+        await widget.api.registerFcmToken(token, _deviceId);
+      }
+      FirebaseMessaging.onMessageOpenedApp.listen((message) async {
+        final eventId = message.data['event_id']?.toString();
+        if (eventId == null || eventId.isEmpty || !mounted) return;
+        try {
+          final ev = await widget.api.getEventDetail(eventId);
+          if (!mounted) return;
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => EventDetailScreen(api: widget.api, event: ev),
+            ),
+          );
+        } catch (_) {}
+      });
+    } catch (_) {
+      // Safe fallback when running on emulator without Google Play Services or in tests
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final pages = [
-      const _PlaceholderTab(
-        icon: Icons.shield_outlined,
-        title: 'Dashboard & Điều khiển',
-        subtitle: 'Trạng thái cửa MC-38, nút Arm/Disarm và Bật/Tắt còi (Giai đoạn 2)',
-      ),
-      const _PlaceholderTab(
-        icon: Icons.notifications_active_outlined,
-        title: 'Lịch sử cảnh báo',
-        subtitle: 'Danh sách sự kiện mở cửa & ảnh chụp từ Firebase Storage (Giai đoạn 3)',
-      ),
-      const _PlaceholderTab(
-        icon: Icons.videocam_outlined,
-        title: 'Live Stream ESP32-CAM',
-        subtitle: 'Xem video MJPEG trực tiếp từ ESP32-CAM (Giai đoạn 4)',
+      MonitorTab(api: widget.api, deviceId: _deviceId),
+      HistoryTab(api: widget.api, deviceId: _deviceId),
+      SettingsTab(
+        api: widget.api,
+        deviceId: _deviceId,
+        onLoggedOut: widget.onLoggedOut,
       ),
     ];
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(_titles[_currentIndex]),
-        centerTitle: true,
+        title: Text(
+          _titles[_currentIndex],
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+        centerTitle: false,
       ),
       body: pages[_currentIndex],
       bottomNavigationBar: NavigationBar(
@@ -47,56 +89,21 @@ class _HomeShellState extends State<HomeShell> {
         onDestinationSelected: (index) => setState(() => _currentIndex = index),
         destinations: const [
           NavigationDestination(
-            icon: Icon(Icons.dashboard_outlined),
-            selectedIcon: Icon(Icons.dashboard),
-            label: 'Tổng quan',
+            icon: Icon(Icons.shield_outlined),
+            selectedIcon: Icon(Icons.shield),
+            label: 'Giám sát',
           ),
           NavigationDestination(
-            icon: Icon(Icons.notifications_outlined),
-            selectedIcon: Icon(Icons.notifications),
-            label: 'Cảnh báo',
+            icon: Icon(Icons.history_outlined),
+            selectedIcon: Icon(Icons.history),
+            label: 'Lịch sử',
           ),
           NavigationDestination(
-            icon: Icon(Icons.videocam_outlined),
-            selectedIcon: Icon(Icons.videocam),
-            label: 'Live Cam',
+            icon: Icon(Icons.settings_outlined),
+            selectedIcon: Icon(Icons.settings),
+            label: 'Cài đặt',
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _PlaceholderTab extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-
-  const _PlaceholderTab({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 64, color: Theme.of(context).colorScheme.primary),
-            const SizedBox(height: 16),
-            Text(title, style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 8),
-            Text(
-              subtitle,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-          ],
-        ),
       ),
     );
   }

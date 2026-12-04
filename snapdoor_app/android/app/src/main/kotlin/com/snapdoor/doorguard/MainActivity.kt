@@ -1,4 +1,4 @@
-package com.snapdoor.snapdoor_app
+package com.snapdoor.doorguard
 
 import io.flutter.embedding.android.FlutterActivity
 

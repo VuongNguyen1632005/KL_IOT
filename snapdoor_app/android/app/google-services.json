@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "799737236732",
+    "project_id": "snapdoor-iot-staging",
+    "storage_bucket": "snapdoor-iot-staging.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:799737236732:android:ce78185e9df6efa7605b79",
+        "android_client_info": {
+          "package_name": "com.snapdoor.doorguard"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDtMufBPmEmoXFq6omUSmyJw0L-bMIwUsA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
