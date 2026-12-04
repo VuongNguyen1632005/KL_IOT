@@ -16,7 +16,7 @@ class DoorGuardApiService {
   String baseUrl;
   AuthSession? session;
 
-  DoorGuardApiService({this.baseUrl = 'http://10.0.2.2:8080'});
+  DoorGuardApiService({this.baseUrl = 'https://snapdoor-backend.onrender.com'});
 
   Map<String, String> get authHeaders => {
         'Content-Type': 'application/json',

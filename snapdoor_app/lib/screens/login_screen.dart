@@ -112,7 +112,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     controller: _urlCtrl,
                     decoration: const InputDecoration(
                       labelText: 'Backend API URL',
-                      helperText: 'Android Emulator mặc định: http://10.0.2.2:8080',
+                      helperText: 'Mặc định: https://snapdoor-backend.onrender.com',
                       prefixIcon: Icon(Icons.cloud_outlined),
                       border: OutlineInputBorder(),
                     ),
