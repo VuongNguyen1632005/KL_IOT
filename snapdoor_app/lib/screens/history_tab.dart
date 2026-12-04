@@ -34,9 +34,7 @@ class _HistoryTabState extends State<HistoryTab> {
   }
 
   Future<void> _load({bool reset = false}) async {
-    if (reset) {
-      _page = 1;
-    }
+    if (reset) _page = 1;
     setState(() {
       _loading = true;
       _error = null;
@@ -76,12 +74,11 @@ class _HistoryTabState extends State<HistoryTab> {
 
     return Column(
       children: [
-        // Filter chips (Hôm nay / 7 ngày / Tất cả)
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
           child: Row(
             children: [
-              _FilterChip(
+              _PillFilter(
                 label: 'Hôm nay',
                 selected: _range == 'today',
                 onTap: () {
@@ -90,7 +87,7 @@ class _HistoryTabState extends State<HistoryTab> {
                 },
               ),
               const SizedBox(width: 8),
-              _FilterChip(
+              _PillFilter(
                 label: '7 ngày',
                 selected: _range == '7d',
                 onTap: () {
@@ -99,7 +96,7 @@ class _HistoryTabState extends State<HistoryTab> {
                 },
               ),
               const SizedBox(width: 8),
-              _FilterChip(
+              _PillFilter(
                 label: 'Tất cả',
                 selected: _range == 'all',
                 onTap: () {
@@ -114,12 +111,12 @@ class _HistoryTabState extends State<HistoryTab> {
         if (fbDown || sbDown)
           Container(
             width: double.infinity,
-            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            padding: const EdgeInsets.all(10),
+            margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: Colors.orange.shade50,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Colors.orange.shade300),
+              color: const Color(0xFFFFF7ED),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFFFDBA74)),
             ),
             child: Text(
               fbDown && sbDown
@@ -127,7 +124,7 @@ class _HistoryTabState extends State<HistoryTab> {
                   : fbDown
                       ? 'Firebase đang gián đoạn — đang hiển thị dữ liệu từ Supabase dự phòng.'
                       : 'Supabase dự phòng đang gián đoạn — đang hiển thị dữ liệu từ Firebase.',
-              style: TextStyle(fontSize: 12, color: Colors.orange.shade900),
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF9A3412)),
             ),
           ),
 
@@ -157,68 +154,122 @@ class _HistoryTabState extends State<HistoryTab> {
                                 Center(child: Text('Không có sự kiện nào trong khoảng thời gian này.')),
                               ],
                             )
-                          : ListView.builder(
-                              padding: const EdgeInsets.all(16),
+                          : ListView.separated(
+                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                               itemCount: _items.length + (_hasMore ? 1 : 0),
+                              separatorBuilder: (_, _) => const SizedBox(height: 10),
                               itemBuilder: (context, index) {
                                 if (index == _items.length) {
-                                  return Padding(
-                                    padding: const EdgeInsets.symmetric(vertical: 12),
-                                    child: OutlinedButton(
-                                      onPressed: _loading
-                                          ? null
-                                          : () {
-                                              _page += 1;
-                                              _load();
-                                            },
-                                      child: const Text('Tải thêm'),
-                                    ),
+                                  return OutlinedButton(
+                                    onPressed: _loading
+                                        ? null
+                                        : () {
+                                            _page += 1;
+                                            _load();
+                                          },
+                                    child: const Text('Tải thêm'),
                                   );
                                 }
                                 final ev = _items[index];
+                                final isSupabase = ev.provider == 'supabase';
                                 return Card(
-                                  margin: const EdgeInsets.only(bottom: 10),
-                                  child: ListTile(
-                                    leading: CircleAvatar(
-                                      backgroundColor: ev.buzzerTriggered
-                                          ? Colors.red.shade100
-                                          : Colors.blue.shade100,
-                                      child: Icon(
-                                        ev.imageCommitted
-                                            ? Icons.photo_camera_outlined
-                                            : Icons.door_front_door_outlined,
-                                        color: ev.buzzerTriggered
-                                            ? Colors.red.shade700
-                                            : Colors.blue.shade700,
-                                      ),
-                                    ),
-                                    title: Text(
-                                      'Cửa mở • ${ev.buzzerTriggered ? 'Còi ON' : 'Còi OFF'}',
-                                      style: const TextStyle(fontWeight: FontWeight.w600),
-                                    ),
-                                    subtitle: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(_formatEventTime(ev)),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          'Nguồn: ${ev.provider.toUpperCase()} • ${ev.imageCommitted ? 'Có ảnh' : 'Metadata-only'}',
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            color: ev.provider == 'supabase'
-                                                ? Colors.teal.shade700
-                                                : Colors.blue.shade700,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    trailing: const Icon(Icons.chevron_right),
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(20),
                                     onTap: () => Navigator.of(context).push(
                                       MaterialPageRoute(
-                                        builder: (_) => EventDetailScreen(
-                                          api: widget.api,
-                                          event: ev,
-                                        ),
+                                        builder: (_) => EventDetailScreen(api: widget.api, event: ev),
+                                      ),
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(14),
+                                      child: Row(
+                                        children: [
+                                          Stack(
+                                            children: [
+                                              Container(
+                                                width: 52,
+                                                height: 52,
+                                                decoration: BoxDecoration(
+                                                  color: const Color(0xFF0F172A),
+                                                  borderRadius: BorderRadius.circular(14),
+                                                ),
+                                                child: Icon(
+                                                  ev.imageCommitted
+                                                      ? Icons.photo_camera_rounded
+                                                      : Icons.door_front_door_rounded,
+                                                  color: Colors.white,
+                                                  size: 24,
+                                                ),
+                                              ),
+                                              Positioned(
+                                                right: -1,
+                                                bottom: -1,
+                                                child: Container(
+                                                  width: 14,
+                                                  height: 14,
+                                                  decoration: BoxDecoration(
+                                                    shape: BoxShape.circle,
+                                                    color: ev.buzzerTriggered
+                                                        ? const Color(0xFFDC2626)
+                                                        : const Color(0xFF16A34A),
+                                                    border: Border.all(color: Colors.white, width: 2),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(width: 14),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  'Cửa mở • ${ev.buzzerTriggered ? 'Còi ON' : 'Còi OFF'}',
+                                                  style: const TextStyle(
+                                                    fontSize: 15,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: Color(0xFF0F172A),
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 4),
+                                                Text(
+                                                  _formatEventTime(ev),
+                                                  style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                                                ),
+                                                const SizedBox(height: 6),
+                                                Row(
+                                                  children: [
+                                                    Container(
+                                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                                      decoration: BoxDecoration(
+                                                        color: isSupabase
+                                                            ? const Color(0xFFCCFBF1)
+                                                            : const Color(0xFFDBEAFE),
+                                                        borderRadius: BorderRadius.circular(6),
+                                                      ),
+                                                      child: Text(
+                                                        ev.provider.toUpperCase(),
+                                                        style: TextStyle(
+                                                          fontSize: 10,
+                                                          fontWeight: FontWeight.w800,
+                                                          color: isSupabase
+                                                              ? const Color(0xFF0F766E)
+                                                              : const Color(0xFF1D4ED8),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    const SizedBox(width: 6),
+                                                    Text(
+                                                      ev.imageCommitted ? 'Có ảnh JPEG' : 'Metadata-only',
+                                                      style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          const Icon(Icons.chevron_right_rounded, color: Color(0xFF94A3B8)),
+                                        ],
                                       ),
                                     ),
                                   ),
@@ -232,12 +283,12 @@ class _HistoryTabState extends State<HistoryTab> {
   }
 }
 
-class _FilterChip extends StatelessWidget {
+class _PillFilter extends StatelessWidget {
   final String label;
   final bool selected;
   final VoidCallback onTap;
 
-  const _FilterChip({
+  const _PillFilter({
     required this.label,
     required this.selected,
     required this.onTap,
@@ -245,10 +296,27 @@ class _FilterChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ChoiceChip(
-      label: Text(label),
-      selected: selected,
-      onSelected: (_) => onTap(),
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+        decoration: BoxDecoration(
+          color: selected ? const Color(0xFF1967D2) : Colors.white,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(
+            color: selected ? const Color(0xFF1967D2) : const Color(0xFFE2E8F0),
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: selected ? Colors.white : const Color(0xFF475569),
+          ),
+        ),
+      ),
     );
   }
 }

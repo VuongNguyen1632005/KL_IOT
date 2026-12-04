@@ -55,10 +55,11 @@ class _MonitorTabState extends State<MonitorTab> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
+            behavior: SnackBarBehavior.floating,
             content: Text(
               targetArmed
-                  ? 'Đã gửi lệnh BẬT bảo vệ — đang chờ ESP32-CAM xác nhận'
-                  : 'Đã gửi lệnh TẮT bảo vệ — đang chờ ESP32-CAM xác nhận',
+                  ? 'Đã gửi lệnh BẬT bảo vệ — chờ ESP32-CAM xác nhận'
+                  : 'Đã gửi lệnh TẮT bảo vệ — chờ ESP32-CAM xác nhận',
             ),
           ),
         );
@@ -67,7 +68,10 @@ class _MonitorTabState extends State<MonitorTab> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Lỗi gửi cấu hình: $e')),
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            content: Text('Lỗi gửi cấu hình: $e'),
+          ),
         );
       }
     } finally {
@@ -92,11 +96,15 @@ class _MonitorTabState extends State<MonitorTab> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.cloud_off, size: 48, color: Colors.red),
+              const Icon(Icons.cloud_off_rounded, size: 52, color: Color(0xFFDC2626)),
               const SizedBox(height: 12),
               Text(_error!, textAlign: TextAlign.center),
               const SizedBox(height: 16),
-              FilledButton(onPressed: _load, child: const Text('Thử lại')),
+              FilledButton.icon(
+                onPressed: _load,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Thử lại'),
+              ),
             ],
           ),
         ),
@@ -111,102 +119,145 @@ class _MonitorTabState extends State<MonitorTab> {
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
-          // Separated App / Cloud / Device status strip
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _StatusChip(
-                label: ov.deviceOnline ? 'ESP32: Online' : 'ESP32: Offline',
-                color: ov.deviceOnline ? Colors.green : Colors.red,
-                icon: ov.deviceOnline ? Icons.wifi : Icons.wifi_off,
-              ),
-              _StatusChip(
-                label: ov.cloudHealth.firebaseHealthy ? 'Firebase: OK' : 'Firebase: Lỗi',
-                color: ov.cloudHealth.firebaseHealthy ? Colors.blue : Colors.orange,
-                icon: Icons.cloud_done_outlined,
-              ),
-              _StatusChip(
-                label: ov.cloudHealth.supabaseHealthy ? 'Supabase: Backup OK' : 'Supabase: Lỗi',
-                color: ov.cloudHealth.supabaseHealthy ? Colors.teal : Colors.red,
-                icon: Icons.backup_outlined,
-              ),
-            ],
+          // Separated App / Cloud / Device status pills
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _StatusPill(
+                  label: ov.deviceOnline ? 'ESP32 Online' : 'ESP32 Offline',
+                  color: ov.deviceOnline ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
+                  icon: ov.deviceOnline ? Icons.wifi_rounded : Icons.wifi_off_rounded,
+                ),
+                const SizedBox(width: 8),
+                _StatusPill(
+                  label: ov.cloudHealth.firebaseHealthy ? 'Firebase OK' : 'Firebase Lỗi',
+                  color: ov.cloudHealth.firebaseHealthy ? const Color(0xFF2563EB) : const Color(0xFFD97706),
+                  icon: Icons.cloud_done_rounded,
+                ),
+                const SizedBox(width: 8),
+                _StatusPill(
+                  label: ov.cloudHealth.supabaseHealthy ? 'Supabase Backup' : 'Supabase Lỗi',
+                  color: ov.cloudHealth.supabaseHealthy ? const Color(0xFF0D9488) : const Color(0xFFDC2626),
+                  icon: Icons.backup_rounded,
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 16),
 
-          // Main System Armed Card (matching Slide 19 mockup)
-          Card(
-            elevation: 0,
-            color: armedActual ? Colors.red.shade50 : Colors.green.shade50,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                children: [
-                  Icon(
-                    armedActual ? Icons.gpp_good : Icons.gpp_maybe_outlined,
-                    size: 56,
-                    color: armedActual ? Colors.red.shade700 : Colors.green.shade700,
+          // Hero Armed Card (matching Slide 19 mockup)
+          Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: armedActual
+                    ? [const Color(0xFFFFF1F2), const Color(0xFFFFE4E6)]
+                    : [const Color(0xFFECFDF5), const Color(0xFFD1FAE5)],
+              ),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(
+                color: armedActual ? const Color(0xFFFECDD3) : const Color(0xFFA7F3D0),
+              ),
+            ),
+            padding: const EdgeInsets.all(22),
+            child: Column(
+              children: [
+                Container(
+                  width: 72,
+                  height: 72,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: armedActual
+                        ? const Color(0xFFDC2626).withValues(alpha: 0.14)
+                        : const Color(0xFF16A34A).withValues(alpha: 0.14),
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    armedActual ? 'HỆ THỐNG ĐANG BẬT' : 'HỆ THỐNG ĐANG TẮT',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: armedActual ? Colors.red.shade800 : Colors.green.shade800,
-                        ),
+                  child: Icon(
+                    armedActual ? Icons.verified_user_rounded : Icons.shield_outlined,
+                    size: 40,
+                    color: armedActual ? const Color(0xFFDC2626) : const Color(0xFF16A34A),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    armedActual
-                        ? 'Cửa mở → chụp ảnh + còi hú (${ov.desiredConfig.buzzerDurationSec}s)'
-                        : 'Chế độ tạm tắt báo động',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: Colors.black87,
-                        ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  armedActual ? 'HỆ THỐNG ĐANG BẬT' : 'HỆ THỐNG ĐANG TẮT',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.2,
+                    color: armedActual ? const Color(0xFF991B1B) : const Color(0xFF166534),
                   ),
-                  if (pendingSync) ...[
-                    const SizedBox(height: 10),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: Colors.amber.shade100,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        'Đang chờ thiết bị xác nhận cấu hình v${ov.desiredConfig.configVersion} (hiện tại v${ov.heartbeat.appliedConfigVersion})',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.amber.shade900,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  armedActual
+                      ? 'Cửa mở → chụp ảnh + còi hú (${ov.desiredConfig.buzzerDurationSec}s)'
+                      : 'Chế độ tạm tắt báo động',
+                  style: const TextStyle(fontSize: 13, color: Color(0xFF475569)),
+                ),
+                if (pendingSync) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF3C7),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFFCD34D)),
                     ),
-                  ],
-                  const SizedBox(height: 16),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton(
-                      onPressed: _updatingArm ? null : _toggleArmed,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: armedActual ? Colors.red.shade700 : Colors.blue.shade700,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                      ),
-                      child: Text(
-                        _updatingArm
-                            ? 'Đang gửi lệnh...'
-                            : (ov.desiredConfig.armed ? 'TẮT BÁO ĐỘNG' : 'BẬT BÁO ĐỘNG'),
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                      ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFFB45309)),
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            'Đang chờ ESP32 xác nhận v${ov.desiredConfig.configVersion} (hiện v${ov.heartbeat.appliedConfigVersion})',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF92400E),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
-              ),
+                const SizedBox(height: 18),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: _updatingArm ? null : _toggleArmed,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: armedActual ? const Color(0xFFDC2626) : const Color(0xFF1967D2),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 15),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      elevation: 0,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          _updatingArm
+                              ? 'ĐANG GỬI LỆNH...'
+                              : (ov.desiredConfig.armed ? 'TẮT BÁO ĐỘNG' : 'BẬT BÁO ĐỘNG'),
+                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, letterSpacing: 0.4),
+                        ),
+                        const SizedBox(width: 6),
+                        const Icon(Icons.chevron_right_rounded, size: 20),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 16),
@@ -223,23 +274,49 @@ class _MonitorTabState extends State<MonitorTab> {
                       children: [
                         const Row(
                           children: [
-                            Icon(Icons.door_front_door_outlined, size: 18),
+                            Icon(Icons.door_front_door_outlined, size: 18, color: Color(0xFF64748B)),
                             SizedBox(width: 6),
-                            Text('CỬA', style: TextStyle(fontWeight: FontWeight.w600)),
+                            Text(
+                              'CỬA',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF64748B),
+                                letterSpacing: 0.5,
+                              ),
+                            ),
                           ],
                         ),
-                        const SizedBox(height: 10),
-                        Text(
-                          ov.heartbeat.doorOpen ? '● ĐANG MỞ' : '● ĐANG ĐÓNG',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: ov.heartbeat.doorOpen ? Colors.red : Colors.green,
-                          ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: ov.heartbeat.doorOpen ? const Color(0xFFDC2626) : const Color(0xFF16A34A),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              ov.heartbeat.doorOpen ? 'ĐANG MỞ' : 'ĐANG ĐÓNG',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                                color: ov.heartbeat.doorOpen ? const Color(0xFFDC2626) : const Color(0xFF16A34A),
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 8),
                         Text(
-                          'Liên lạc cuối:\n${_formatTime(ov.heartbeat.lastSeen)}',
-                          style: Theme.of(context).textTheme.bodySmall,
+                          DateFormat('HH:mm:ss').format(
+                            DateTime.fromMillisecondsSinceEpoch(
+                              ov.heartbeat.lastSeen > 0 ? ov.heartbeat.lastSeen : DateTime.now().millisecondsSinceEpoch,
+                            ),
+                          ),
+                          style: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
                         ),
                       ],
                     ),
@@ -256,27 +333,36 @@ class _MonitorTabState extends State<MonitorTab> {
                       children: [
                         const Row(
                           children: [
-                            Icon(Icons.notifications_active_outlined, size: 18),
+                            Icon(Icons.notifications_active_outlined, size: 18, color: Color(0xFF64748B)),
                             SizedBox(width: 6),
-                            Text('CÒI HÚ', style: TextStyle(fontWeight: FontWeight.w600)),
+                            Text(
+                              'CÒI HÚ',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF64748B),
+                                letterSpacing: 0.5,
+                              ),
+                            ),
                           ],
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 12),
                         Text(
                           ov.heartbeat.buzzerActive
-                              ? '● ĐANG HÚ'
-                              : (ov.desiredConfig.buzzerEnabled ? '● Sẵn sàng' : '● Đang tắt'),
+                              ? 'ĐANG HÚ'
+                              : (ov.desiredConfig.buzzerEnabled ? 'SẴN SÀNG' : 'ĐANG TẮT'),
                           style: TextStyle(
-                            fontWeight: FontWeight.bold,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
                             color: ov.heartbeat.buzzerActive
-                                ? Colors.red
-                                : (ov.desiredConfig.buzzerEnabled ? Colors.orange : Colors.grey),
+                                ? const Color(0xFFDC2626)
+                                : (ov.desiredConfig.buzzerEnabled ? const Color(0xFFEA580C) : const Color(0xFF64748B)),
                           ),
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 8),
                         Text(
-                          'Chỉ khi Armed\nThời lượng: ${ov.desiredConfig.buzzerDurationSec}s',
-                          style: Theme.of(context).textTheme.bodySmall,
+                          'chỉ khi Armed • ${ov.desiredConfig.buzzerDurationSec}s',
+                          style: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
                         ),
                       ],
                     ),
@@ -287,17 +373,14 @@ class _MonitorTabState extends State<MonitorTab> {
           ),
           const SizedBox(height: 16),
 
-          // Latest Event Photo Card
+          // Latest Snapshot Card
           if (ov.latestEvent != null)
             Card(
               clipBehavior: Clip.antiAlias,
               child: InkWell(
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(
-                    builder: (_) => EventDetailScreen(
-                      api: widget.api,
-                      event: ov.latestEvent!,
-                    ),
+                    builder: (_) => EventDetailScreen(api: widget.api, event: ov.latestEvent!),
                   ),
                 ),
                 child: Padding(
@@ -310,49 +393,97 @@ class _MonitorTabState extends State<MonitorTab> {
                         children: [
                           const Text(
                             'ẢNH MỚI NHẤT',
-                            style: TextStyle(fontWeight: FontWeight.bold),
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF64748B),
+                              letterSpacing: 0.5,
+                            ),
                           ),
                           Text(
-                            'Xem chi tiết ›',
-                            style: TextStyle(color: cs.primary, fontWeight: FontWeight.w600),
+                            'Xem ›',
+                            style: TextStyle(
+                              color: cs.primary,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                            ),
                           ),
                         ],
                       ),
                       const SizedBox(height: 12),
-                      if (ov.latestEvent!.imageCommitted)
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(12),
-                          child: Image.network(
-                            widget.api.eventImageUrl(ov.latestEvent!.eventId),
-                            headers: widget.api.authHeaders,
-                            height: 180,
-                            width: double.infinity,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => Container(
-                              height: 140,
-                              color: cs.surfaceContainerHighest,
+                      Stack(
+                        children: [
+                          if (ov.latestEvent!.imageCommitted)
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(14),
+                              child: Image.network(
+                                widget.api.eventImageUrl(ov.latestEvent!.eventId),
+                                headers: widget.api.authHeaders,
+                                height: 176,
+                                width: double.infinity,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => Container(
+                                  height: 140,
+                                  color: cs.surfaceContainerHighest,
+                                  alignment: Alignment.center,
+                                  child: const Text('Không thể tải ảnh từ Cloud'),
+                                ),
+                              ),
+                            )
+                          else
+                            Container(
+                              height: 120,
+                              width: double.infinity,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF1F5F9),
+                                borderRadius: BorderRadius.circular(14),
+                              ),
                               alignment: Alignment.center,
-                              child: const Text('Không thể tải ảnh từ Cloud'),
+                              child: const Text(
+                                'Sự kiện metadata-only (không có ảnh)',
+                                style: TextStyle(color: Color(0xFF64748B)),
+                              ),
+                            ),
+                          Positioned(
+                            left: 10,
+                            bottom: 10,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.55),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.camera_alt_outlined, size: 14, color: Colors.white),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    ov.latestEvent!.provider.toUpperCase(),
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
-                        )
-                      else
-                        Container(
-                          height: 100,
-                          width: double.infinity,
-                          decoration: BoxDecoration(
-                            color: cs.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(12),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          const Icon(Icons.schedule_rounded, size: 14, color: Color(0xFF94A3B8)),
+                          const SizedBox(width: 6),
+                          Text(
+                            ov.latestEvent!.timeValid
+                                ? _formatTime(ov.latestEvent!.timestamp)
+                                : 'Chưa xác định thời gian (time_valid=false)',
+                            style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
                           ),
-                          alignment: Alignment.center,
-                          child: const Text('Sự kiện chỉ có metadata (không có ảnh)'),
-                        ),
-                      const SizedBox(height: 8),
-                      Text(
-                        ov.latestEvent!.timeValid
-                            ? _formatTime(ov.latestEvent!.timestamp)
-                            : 'Chưa xác định thời gian (time_valid=false)',
-                        style: Theme.of(context).textTheme.bodySmall,
+                        ],
                       ),
                     ],
                   ),
@@ -365,12 +496,12 @@ class _MonitorTabState extends State<MonitorTab> {
   }
 }
 
-class _StatusChip extends StatelessWidget {
+class _StatusPill extends StatelessWidget {
   final String label;
   final Color color;
   final IconData icon;
 
-  const _StatusChip({
+  const _StatusPill({
     required this.label,
     required this.color,
     required this.icon,
@@ -381,9 +512,9 @@ class _StatusChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
+        color: Colors.white,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withValues(alpha: 0.4)),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -392,7 +523,7 @@ class _StatusChip extends StatelessWidget {
           const SizedBox(width: 5),
           Text(
             label,
-            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color),
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: color),
           ),
         ],
       ),
