@@ -282,7 +282,12 @@ class DualCloudStore {
           provider: 'firebase',
         };
         if (this.firebaseDb) {
-          await this.firebaseDb.ref(`events/${eventId}`).set(record);
+          await Promise.race([
+            this.firebaseDb.ref(`events/${eventId}`).set(record),
+            new Promise((_, reject) =>
+              setTimeout(() => reject(new Error('firebase_rtdb_timeout')), 5000)
+            ),
+          ]);
         }
         const fbPath = path.join(this.fbDir, 'events.json');
         const all = this._readJson(fbPath, {});
@@ -314,7 +319,11 @@ class DualCloudStore {
           provider: 'supabase',
         };
         if (this.supabase) {
-          const { error } = await this.supabase.from('events').upsert(record, { onConflict: 'event_id' });
+          await this.supabase
+            .from('devices')
+            .upsert({ device_id: record.device_id, owner_email: process.env.DEMO_USER_EMAIL || 'admin@snapdoor.local' }, { onConflict: 'device_id' });
+          const { created_at, ...sbRow } = record;
+          const { error } = await this.supabase.from('events').upsert(sbRow, { onConflict: 'event_id' });
           if (error) throw error;
         }
         const sbPath = path.join(this.sbDir, 'events.json');
