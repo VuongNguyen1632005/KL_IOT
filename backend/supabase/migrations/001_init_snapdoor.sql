@@ -75,4 +75,4 @@ ALTER TABLE public.events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.commands ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.fcm_tokens ENABLE ROW LEVEL SECURITY;
 
--- Note: Create a PRIVATE Storage bucket named 'doorguard-events' in Supabase Dashboard -> Storage.
+-- Note: Storage bucket 'door-images' is used in Supabase Dashboard -> Storage.

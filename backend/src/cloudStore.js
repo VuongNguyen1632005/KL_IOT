@@ -28,7 +28,7 @@ class DualCloudStore {
     this.firebaseDb = null;
     this.firebaseBucket = null;
     this.supabase = null;
-    this.supabaseBucket = process.env.SUPABASE_STORAGE_BUCKET || 'doorguard-events';
+    this.supabaseBucket = process.env.SUPABASE_STORAGE_BUCKET || 'door-images';
 
     this._initRealProviders();
     this._seedInitialData();
