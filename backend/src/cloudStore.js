@@ -239,11 +239,27 @@ class DualCloudStore {
         return { buffer: fs.readFileSync(fbPath), provider: 'firebase' };
       }
     }
-    // Check Supabase backup
+    // Check Supabase backup (local disk, then live Supabase Storage)
     if (!this.simulatedOutage.supabase) {
       const sbPath = path.join(this.sbDir, 'images', `${eventId}.jpg`);
       if (fs.existsSync(sbPath)) {
         return { buffer: fs.readFileSync(sbPath), provider: 'supabase' };
+      }
+      if (this.supabase) {
+        try {
+          const { data, error } = await this.supabase.storage
+            .from(this.supabaseBucket)
+            .download(`events/${eventId}.jpg`);
+          if (!error && data) {
+            const ab = await data.arrayBuffer();
+            const buffer = Buffer.from(ab);
+            if (buffer.length > 0) {
+              return { buffer, provider: 'supabase' };
+            }
+          }
+        } catch (_err) {
+          // ignore and return null
+        }
       }
     }
     return null;
