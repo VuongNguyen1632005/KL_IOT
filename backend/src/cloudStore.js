@@ -65,6 +65,7 @@ class DualCloudStore {
     if (process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY) {
       try {
         const { createClient } = require('@supabase/supabase-js');
+        this.supabaseUrl = process.env.SUPABASE_URL;
         this.supabase = createClient(
           process.env.SUPABASE_URL,
           process.env.SUPABASE_SERVICE_ROLE_KEY,
