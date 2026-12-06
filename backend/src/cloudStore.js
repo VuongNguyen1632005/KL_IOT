@@ -392,11 +392,45 @@ class DualCloudStore {
       }
     };
 
-    // Read Firebase
+    // Read Firebase (live RTDB events first, then local staging fallback)
     if (!this.simulatedOutage.firebase) {
       try {
-        const fbEvents = this._readJson(path.join(this.fbDir, 'events.json'), {});
-        Object.values(fbEvents).forEach(absorb);
+        let hasLiveFb = false;
+        if (this.firebaseDb) {
+          const snap = await this.firebaseDb.ref('events').limitToLast(50).once('value');
+          const raw = snap.val();
+          if (raw && typeof raw === 'object') {
+            hasLiveFb = true;
+            for (const r of Object.values(raw)) {
+              if (!r || !r.event_id) continue;
+              const ts = r.timestamp
+                ? Date.parse(r.timestamp)
+                : r.received_at
+                ? Date.parse(r.received_at)
+                : Date.now();
+              absorb({
+                event_id: r.event_id,
+                device_id: r.device_id,
+                boot_id: String(r.boot_id || ''),
+                event_type: r.event_type || 'DOOR_OPEN',
+                door_open: r.door_status !== 'CLOSED',
+                armed: Boolean(r.armed),
+                buzzer_triggered: Boolean(r.buzzer),
+                timestamp: Number.isFinite(ts) ? ts : Date.now(),
+                time_valid: Boolean(r.time_valid || r.received_at),
+                image_status: r.image_status === 'OK' ? 'committed' : 'error',
+                object_path: r.image_path || `events/${r.event_id}.jpg`,
+                image_committed: r.image_status === 'OK',
+                notify_intent: true,
+                provider: 'firebase',
+              });
+            }
+          }
+        }
+        if (!hasLiveFb) {
+          const fbEvents = this._readJson(path.join(this.fbDir, 'events.json'), {});
+          Object.values(fbEvents).forEach(absorb);
+        }
       } catch {
         sourcesStatus.firebase = 'error';
       }
