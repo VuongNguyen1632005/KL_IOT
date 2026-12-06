@@ -387,9 +387,46 @@ class DualCloudStore {
       sourcesStatus.firebase = 'unavailable';
     }
 
-    // Read Supabase
+    // Read Supabase (live door_events table first, then local staging fallback)
     if (!this.simulatedOutage.supabase) {
       try {
+        if (this.supabase) {
+          const { data: rows } = await this.supabase
+            .from('door_events')
+            .select('*')
+            .order('created_at', { ascending: false })
+            .limit(50);
+          if (Array.isArray(rows)) {
+            for (const r of rows) {
+              const ts = r.timestamp
+                ? Date.parse(r.timestamp)
+                : r.created_at
+                ? Date.parse(r.created_at)
+                : Date.now();
+              const objPath = r.image_path || `events/${r.event_id}.jpg`;
+              const pubUrl = this.supabaseUrl
+                ? `${this.supabaseUrl.replace(/\/+$/, '')}/storage/v1/object/public/${this.supabaseBucket}/${objPath}`
+                : null;
+              absorb({
+                event_id: r.event_id,
+                device_id: r.device_id,
+                boot_id: r.boot_id || '',
+                event_type: r.event_type || 'DOOR_OPEN',
+                door_open: r.door_status !== 'CLOSED',
+                armed: Boolean(r.armed),
+                buzzer_triggered: Boolean(r.buzzer),
+                timestamp: Number.isFinite(ts) ? ts : Date.now(),
+                time_valid: Boolean(r.time_valid),
+                image_status: r.image_status === 'OK' ? 'committed' : 'error',
+                object_path: objPath,
+                image_url: pubUrl,
+                image_committed: r.image_status === 'OK',
+                notify_intent: Boolean(r.notify_requested),
+                provider: 'supabase',
+              });
+            }
+          }
+        }
         const sbEvents = this._readJson(path.join(this.sbDir, 'events.json'), {});
         Object.values(sbEvents).forEach(absorb);
       } catch {
