@@ -33,6 +33,7 @@ class _HomeShellState extends State<HomeShell> {
   bool? _lastLocalDoorOpen;
   DateTime? _lastLocalAlertAt;
   bool _notifyEnabled = true;
+  bool _hasLocalNotify = false;
 
   static const _titles = [
     'DoorGuard',
@@ -93,7 +94,12 @@ class _HomeShellState extends State<HomeShell> {
           .timeout(const Duration(milliseconds: 900));
       if (res.statusCode != 200) return;
       final data = jsonDecode(res.body);
-      if (data is! Map || data['door_open'] is! bool) return;
+      if (data is! Map) return;
+      if (data['notification_enabled'] is bool) {
+        _notifyEnabled = data['notification_enabled'] as bool;
+        _hasLocalNotify = true;
+      }
+      if (data['door_open'] is! bool) return;
       final isOpen = data['door_open'] as bool;
       final prev = _lastLocalDoorOpen;
       _lastLocalDoorOpen = isOpen;
@@ -125,7 +131,9 @@ class _HomeShellState extends State<HomeShell> {
     if (!mounted) return;
     try {
       final ov = await widget.api.getOverview(_deviceId);
-      _notifyEnabled = ov.desiredConfig.notifyEnabled;
+      if (!_hasLocalNotify) {
+        _notifyEnabled = ov.desiredConfig.notifyEnabled;
+      }
       final latest = ov.latestEvent;
       if (latest == null) return;
       if (_lastSeenEventId == null) {

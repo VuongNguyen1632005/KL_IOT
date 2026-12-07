@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../models/doorguard_models.dart';
@@ -26,6 +27,9 @@ class _SettingsTabState extends State<SettingsTab> {
   RemoteCommand? _lastCommand;
   bool _sendingCmd = false;
   bool _localOnline = false;
+  bool? _localBuzzerEnabled;
+  int? _localBuzzerDurationSec;
+  bool? _localNotifyEnabled;
 
   @override
   void initState() {
@@ -38,16 +42,32 @@ class _SettingsTabState extends State<SettingsTab> {
     try {
       final data = await widget.api.getOverview(widget.deviceId);
       bool localOk = false;
+      bool? localBuzzer;
+      int? localDuration;
+      bool? localNotify;
       try {
         final ping = await http
             .get(Uri.http('10.174.105.48:81', '/status'))
             .timeout(const Duration(seconds: 2));
-        localOk = ping.statusCode == 200;
+        if (ping.statusCode == 200) {
+          localOk = true;
+          final body = jsonDecode(ping.body);
+          if (body is Map<String, dynamic>) {
+            if (body['buzzer_enabled'] is bool) localBuzzer = body['buzzer_enabled'] as bool;
+            if (body['buzzer_duration'] is num) localDuration = (body['buzzer_duration'] as num).toInt();
+            if (body['notification_enabled'] is bool) localNotify = body['notification_enabled'] as bool;
+          }
+        }
       } catch (_) {}
       if (mounted) {
         setState(() {
           _overview = data;
           _localOnline = localOk;
+          if (localOk) {
+            _localBuzzerEnabled = localBuzzer;
+            _localBuzzerDurationSec = localDuration;
+            _localNotifyEnabled = localNotify;
+          }
         });
       }
     } finally {
@@ -68,18 +88,23 @@ class _SettingsTabState extends State<SettingsTab> {
         notifyEnabled: notifyEnabled,
       );
       String feedback = 'Đã cập nhật cấu hình';
-      if (buzzerEnabled != null || buzzerDurationSec != null) {
+      if (buzzerEnabled != null || buzzerDurationSec != null || notifyEnabled != null) {
         final params = <String, String>{};
         if (buzzerEnabled != null) params['enabled'] = buzzerEnabled ? '1' : '0';
         if (buzzerDurationSec != null) params['duration'] = '$buzzerDurationSec';
+        if (notifyEnabled != null) params['notify'] = notifyEnabled ? '1' : '0';
         try {
           final localUri = Uri.http('10.174.105.48:81', '/buzzer', params);
           final res = await http.get(localUri).timeout(const Duration(seconds: 3));
           if (res.statusCode == 200) {
             if (buzzerEnabled != null) {
-              feedback = buzzerEnabled ? 'ESP32 phản hồi: Đã BẬT còi hú!' : 'ESP32 phản hồi: Đã TẮT còi hú!';
-            } else {
-              feedback = 'ESP32 phản hồi: Đã đặt thời gian hú ${buzzerDurationSec}s!';
+              feedback = buzzerEnabled ? 'ESP32 đã lưu NVS: BẬT còi hú!' : 'ESP32 đã lưu NVS: TẮT còi hú!';
+            } else if (buzzerDurationSec != null) {
+              feedback = 'ESP32 đã lưu NVS: Thời gian hú ${buzzerDurationSec}s!';
+            } else if (notifyEnabled != null) {
+              feedback = notifyEnabled
+                  ? 'ESP32 & App đã lưu: BẬT thông báo!'
+                  : 'ESP32 & App đã lưu: TẮT thông báo!';
             }
           } else {
             feedback = 'ESP32 phản hồi lỗi HTTP ${res.statusCode}';
@@ -87,10 +112,6 @@ class _SettingsTabState extends State<SettingsTab> {
         } catch (_) {
           feedback = 'Không kết nối được ESP32 cục bộ (10.174.105.48:81)';
         }
-      } else if (notifyEnabled != null) {
-        feedback = notifyEnabled
-            ? 'Đã BẬT thông báo đẩy trên App!'
-            : 'Đã TẮT thông báo đẩy trên App!';
       }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -116,6 +137,7 @@ class _SettingsTabState extends State<SettingsTab> {
           final localUri = Uri.http('10.174.105.48:81', '/$type');
           final res = await http.get(localUri).timeout(const Duration(seconds: 15));
           if (res.statusCode == 200) {
+            if (mounted && !_localOnline) setState(() => _localOnline = true);
             if (type == 'test_buzzer') {
               localMsg = 'ESP32 đã thực hiện Test còi thành công!';
             } else if (res.body.contains('"uploaded":true')) {
@@ -202,6 +224,9 @@ class _SettingsTabState extends State<SettingsTab> {
     }
     final ov = _overview!;
     final cfg = ov.desiredConfig;
+    final buzzerEnabled = _localBuzzerEnabled ?? cfg.buzzerEnabled;
+    final buzzerDurationSec = _localBuzzerDurationSec ?? cfg.buzzerDurationSec;
+    final notifyEnabled = _localNotifyEnabled ?? cfg.notifyEnabled;
 
     return RefreshIndicator(
       onRefresh: _load,
@@ -214,14 +239,14 @@ class _SettingsTabState extends State<SettingsTab> {
               children: [
                 SwitchListTile(
                   title: const Text('Còi hú mặc định'),
-                  value: cfg.buzzerEnabled,
+                  value: buzzerEnabled,
                   onChanged: (v) => _updateConfig(buzzerEnabled: v),
                 ),
                 const Divider(height: 1),
                 ListTile(
                   title: const Text('Thời gian hú'),
-                  trailing: Text('${cfg.buzzerDurationSec}s ›', style: const TextStyle(fontWeight: FontWeight.w600)),
-                  onTap: () => _pickDuration(cfg.buzzerDurationSec),
+                  trailing: Text('${buzzerDurationSec}s ›', style: const TextStyle(fontWeight: FontWeight.w600)),
+                  onTap: () => _pickDuration(buzzerDurationSec),
                 ),
               ],
             ),
@@ -232,7 +257,7 @@ class _SettingsTabState extends State<SettingsTab> {
           Card(
             child: SwitchListTile(
               title: const Text('Push notification (FCM)'),
-              value: cfg.notifyEnabled,
+              value: notifyEnabled,
               onChanged: (v) => _updateConfig(notifyEnabled: v),
             ),
           ),

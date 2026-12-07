@@ -29,6 +29,8 @@ class _MonitorTabState extends State<MonitorTab> {
   String? _error;
   bool? _localDoorOpen;
   bool _localOnline = false;
+  int _localFailCount = 0;
+  DateTime? _localLastSeen;
   Timer? _doorPollTimer;
   Timer? _overviewPollTimer;
 
@@ -37,7 +39,7 @@ class _MonitorTabState extends State<MonitorTab> {
     super.initState();
     _load();
     _pollLocalDoor();
-    _doorPollTimer = Timer.periodic(const Duration(seconds: 2), (_) => _pollLocalDoor());
+    _doorPollTimer = Timer.periodic(const Duration(seconds: 3), (_) => _pollLocalDoor());
     _overviewPollTimer = Timer.periodic(const Duration(seconds: 4), (_) => _silentRefreshOverview());
   }
 
@@ -60,21 +62,24 @@ class _MonitorTabState extends State<MonitorTab> {
     try {
       final res = await http
           .get(Uri.http('10.174.105.48:81', '/status'))
-          .timeout(const Duration(seconds: 2));
+          .timeout(const Duration(seconds: 3));
       if (res.statusCode == 200 && mounted) {
+        _localFailCount = 0;
         final data = jsonDecode(res.body);
         if (data is Map && data['door_open'] is bool) {
           final isOpen = data['door_open'] as bool;
-          if (_localDoorOpen != isOpen || !_localOnline) {
-            setState(() {
-              _localDoorOpen = isOpen;
-              _localOnline = true;
-            });
-          }
+          setState(() {
+            _localDoorOpen = isOpen;
+            _localOnline = true;
+            _localLastSeen = DateTime.now();
+          });
         }
       }
     } catch (_) {
-      if (mounted && _localOnline) setState(() => _localOnline = false);
+      _localFailCount++;
+      if (_localFailCount >= 3 && mounted && _localOnline) {
+        setState(() => _localOnline = false);
+      }
     }
   }
 
@@ -324,9 +329,12 @@ class _MonitorTabState extends State<MonitorTab> {
                         const SizedBox(height: 8),
                         Text(
                           DateFormat('HH:mm:ss').format(
-                            DateTime.fromMillisecondsSinceEpoch(
-                              ov.heartbeat.lastSeen > 0 ? ov.heartbeat.lastSeen : DateTime.now().millisecondsSinceEpoch,
-                            ),
+                            _localLastSeen ??
+                                DateTime.fromMillisecondsSinceEpoch(
+                                  ov.heartbeat.lastSeen > 0
+                                      ? ov.heartbeat.lastSeen
+                                      : DateTime.now().millisecondsSinceEpoch,
+                                ),
                           ),
                           style: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
                         ),

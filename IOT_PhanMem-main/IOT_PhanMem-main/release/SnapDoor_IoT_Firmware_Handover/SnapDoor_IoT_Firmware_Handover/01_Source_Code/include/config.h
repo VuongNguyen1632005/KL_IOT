@@ -57,12 +57,12 @@ constexpr bool BUZZER_RETRIGGER_RESTARTS_TIMER   = true;
 // ---------------------------------------------------------------------------
 enum class FrameSize : uint8_t { QVGA, VGA, SVGA, XGA, UXGA };
 enum class PixelFormat : uint8_t { Jpeg };
-constexpr FrameSize   CAMERA_DEFAULT_FRAME_SIZE = FrameSize::QVGA;
+constexpr FrameSize   CAMERA_DEFAULT_FRAME_SIZE = FrameSize::VGA;
 constexpr PixelFormat CAMERA_FORMAT             = PixelFormat::Jpeg;
 // P-019: local capture safety limits, not the Cloud image-size contract (O-002).
 constexpr FrameSize CAMERA_NO_PSRAM_FRAME_SIZE = FrameSize::QVGA;
 constexpr uint32_t CAMERA_MAX_JPEG_BYTES = 512U * 1024U;
-constexpr int CAMERA_JPEG_QUALITY = 12;
+constexpr int CAMERA_JPEG_QUALITY = 16;
 constexpr int CAMERA_XCLK_HZ = 20000000;
 
 // AI-Thinker ESP32-CAM OV2640 pin map, from docs/PINOUT.md.
@@ -86,7 +86,7 @@ static_assert(PENDING_ACK_QUARANTINE_SLOTS > 0 && PENDING_ACK_QUARANTINE_SLOTS <
 constexpr uint32_t EVENT_QUEUE_SIZE   = 8;
 constexpr uint32_t MAX_JPEG_IN_FLIGHT = 1;
 // P-021: capture/storage task resources; provisional until board profiling.
-constexpr uint32_t CAPTURE_TASK_STACK_BYTES = 8192;
+constexpr uint32_t CAPTURE_TASK_STACK_BYTES = 16384;
 constexpr uint32_t CAPTURE_TASK_PRIORITY = 1;
 static_assert(CAPTURE_TASK_STACK_BYTES >= 4096, "capture stack too small for SD/Camera calls");
 
@@ -140,7 +140,7 @@ constexpr uint32_t COMMAND_LEDGER_CAPACITY = 16;
 constexpr uint32_t RETRY_INITIAL_DELAY_MS = 5000;
 constexpr uint32_t RETRY_MAX_DELAY_MS     = 60000;
 // P-025: one replay record per cycle; bounded scan cadence until board profiling.
-constexpr uint32_t PENDING_SCAN_INTERVAL_MS = 5000;
+constexpr uint32_t PENDING_SCAN_INTERVAL_MS = 2000;
 constexpr uint32_t NETWORK_HANDOFF_QUEUE_SIZE = 1;
 
 // ---------------------------------------------------------------------------

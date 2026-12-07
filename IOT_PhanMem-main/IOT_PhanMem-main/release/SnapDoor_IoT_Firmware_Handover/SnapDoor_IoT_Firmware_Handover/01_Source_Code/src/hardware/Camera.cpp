@@ -94,7 +94,19 @@ CameraResult Camera::begin() {
         if (result == ESP_OK) softwareJpeg_ = true;
     }
     initialized_ = result == ESP_OK;
-    if (!initialized_) esp_camera_deinit();
+    if (initialized_) {
+        sensor_t* s = esp_camera_sensor_get();
+        if (s && s->id.PID == OV3660_PID) {
+            s->set_vflip(s, 1);
+            s->set_brightness(s, 1);
+            s->set_saturation(s, -2);
+        }
+        Serial.printf("CAMERA_INIT pid=0x%x hw_jpeg=%u\n",
+                      s ? static_cast<unsigned>(s->id.PID) : 0U,
+                      softwareJpeg_ ? 0U : 1U);
+    } else {
+        esp_camera_deinit();
+    }
     xSemaphoreGive(mutex_);
     return initialized_ ? CameraResult::Ok : CameraResult::InitFailed;
 }

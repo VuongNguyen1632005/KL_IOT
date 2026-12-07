@@ -236,6 +236,7 @@ void setup() {
 void loop() {
     const uint32_t nowMs = millis();
     if (networkRuntime.takeStopBuzzerRequest()) buzzer.stop();
+    if (networkRuntime.takeBeepRequest()) buzzer.start(nowMs, 2);
     buzzer.update(nowMs);
     const DoorTransition transition = door.poll(nowMs);
     ControlRequest remote{};

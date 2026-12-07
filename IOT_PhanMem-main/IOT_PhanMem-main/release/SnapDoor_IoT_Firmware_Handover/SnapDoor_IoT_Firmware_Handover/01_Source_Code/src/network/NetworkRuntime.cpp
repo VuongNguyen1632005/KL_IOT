@@ -105,7 +105,7 @@ bool NetworkRuntime::begin() {
     ledger_ready_ = ledger_.begin();
     if (!ledger_ready_) Serial.println("COMMAND_LEDGER_UNAVAILABLE: remote commands blocked");
     if (!local_http_task_) {
-        xTaskCreate(localHttpTaskEntry, "local_http", 4096, this, 1, &local_http_task_);
+        xTaskCreate(localHttpTaskEntry, "local_http", 12288, this, 1, &local_http_task_);
     }
     return xTaskCreate(taskEntry, "network", cfg::NETWORK_TASK_STACK_BYTES,
                        this, cfg::NETWORK_TASK_PRIORITY, &task_) == pdPASS;
@@ -400,34 +400,27 @@ bool NetworkRuntime::pushLiveFrame(uint32_t now, bool wifiConnected, bool timeVa
 }
 
 void NetworkRuntime::serviceLocalStream(uint32_t now) {
-    if (!stream_camera_ || !wifi_.connected()) return;
+    if (!stream_camera_) return;
+    if (!wifi_.connected()) {
+        if (stream_client_) stream_client_.stop();
+        if (stream_server_started_) {
+            stream_server_.end();
+            stream_server_started_ = false;
+        }
+        return;
+    }
     if (!stream_server_started_) {
         stream_server_.begin();
+        stream_server_.setNoDelay(true);
         stream_server_started_ = true;
         Serial.printf("LOCAL_STREAM_READY url=http://%s:81/stream\n",
                       WiFi.localIP().toString().c_str());
-        if (cfg::BUZZER_LEVEL_VERIFIED) {
-            for (int i = 0; i < 3; ++i) {
-                if (cfg::BUZZER_ACTIVE_LEVEL_HIGH) {
-                    digitalWrite(cfg::BUZZER_GPIO, HIGH);
-                    pinMode(cfg::BUZZER_GPIO, OUTPUT);
-                } else {
-                    digitalWrite(cfg::BUZZER_GPIO, LOW);
-                    pinMode(cfg::BUZZER_GPIO, OUTPUT);
-                }
-                vTaskDelay(pdMS_TO_TICKS(250));
-                if (cfg::BUZZER_ACTIVE_LEVEL_HIGH) {
-                    digitalWrite(cfg::BUZZER_GPIO, LOW);
-                } else {
-                    pinMode(cfg::BUZZER_GPIO, INPUT);
-                }
-                if (i < 2) vTaskDelay(pdMS_TO_TICKS(150));
-            }
-        }
+        beep_requested_.store(true);
     }
-    if (!stream_client_ || !stream_client_.connected()) {
+    {
         WiFiClient next = stream_server_.available();
         if (next) {
+            next.setNoDelay(true);
             uint32_t waitUntil = millis() + 200U;
             while (next.connected() && !next.available() &&
                    static_cast<int32_t>(waitUntil - millis()) > 0) {
@@ -488,32 +481,17 @@ void NetworkRuntime::serviceLocalStream(uint32_t now) {
                     "Content-Type: application/json\r\n"
                     "Access-Control-Allow-Origin: *\r\n"
                     "Connection: close\r\n\r\n"
-                    "{\"ok\":true,\"door_open\":%s,\"armed\":%s,\"buzzer_enabled\":%s}\n",
+                    "{\"ok\":true,\"door_open\":%s,\"armed\":%s,\"buzzer_enabled\":%s,\"buzzer_duration\":%lu,\"notification_enabled\":%s}\n",
                     doorOpen ? "true" : "false",
                     snap.applied.mode == ArmMode::Armed ? "true" : "false",
-                    snap.applied.buzzer_enabled ? "true" : "false");
+                    snap.applied.buzzer_enabled ? "true" : "false",
+                    static_cast<unsigned long>(snap.applied.buzzer_duration_sec),
+                    snap.applied.notification_enabled ? "true" : "false");
                 next.stop();
                 return;
             }
             if (strstr(reqLine, "GET /test_buzzer")) {
-                if (cfg::BUZZER_LEVEL_VERIFIED) {
-                    for (int i = 0; i < 3; ++i) {
-                        if (cfg::BUZZER_ACTIVE_LEVEL_HIGH) {
-                            digitalWrite(cfg::BUZZER_GPIO, HIGH);
-                            pinMode(cfg::BUZZER_GPIO, OUTPUT);
-                        } else {
-                            digitalWrite(cfg::BUZZER_GPIO, LOW);
-                            pinMode(cfg::BUZZER_GPIO, OUTPUT);
-                        }
-                        vTaskDelay(pdMS_TO_TICKS(250));
-                        if (cfg::BUZZER_ACTIVE_LEVEL_HIGH) {
-                            digitalWrite(cfg::BUZZER_GPIO, LOW);
-                        } else {
-                            pinMode(cfg::BUZZER_GPIO, INPUT);
-                        }
-                        if (i < 2) vTaskDelay(pdMS_TO_TICKS(200));
-                    }
-                }
+                beep_requested_.store(true);
                 next.print(
                     "HTTP/1.1 200 OK\r\n"
                     "Content-Type: application/json\r\n"
@@ -534,6 +512,17 @@ void NetworkRuntime::serviceLocalStream(uint32_t now) {
                 next.stop();
                 return;
             }
+            if (strstr(reqLine, "GET /test_sd_offline")) {
+                local_test_offline_requested_.store(true);
+                next.print(
+                    "HTTP/1.1 200 OK\r\n"
+                    "Content-Type: application/json\r\n"
+                    "Access-Control-Allow-Origin: *\r\n"
+                    "Connection: close\r\n\r\n"
+                    "{\"ok\":true,\"queued\":true}\n");
+                next.stop();
+                return;
+            }
             if (strstr(reqLine, "GET /buzzer?")) {
                 ControlSnapshot snap{};
                 xQueuePeek(control_snapshots_, &snap, 0);
@@ -546,6 +535,9 @@ void NetworkRuntime::serviceLocalStream(uint32_t now) {
                     const long parsed = strtol(dptr + 9, nullptr, 10);
                     if (parsed >= 1 && parsed <= 60) durationSec = static_cast<uint32_t>(parsed);
                 }
+                bool notify = snap.applied.notification_enabled;
+                if (strstr(reqLine, "notify=1") || strstr(reqLine, "notify=true")) notify = true;
+                else if (strstr(reqLine, "notify=0") || strstr(reqLine, "notify=false")) notify = false;
                 ControlRequest req{};
                 req.type = ControlRequestType::ApplyConfig;
                 snprintf(req.config_json, sizeof(req.config_json),
@@ -555,7 +547,7 @@ void NetworkRuntime::serviceLocalStream(uint32_t now) {
                          snap.applied.mode == ArmMode::Armed ? "true" : "false",
                          enable ? "true" : "false",
                          static_cast<unsigned long>(durationSec),
-                         snap.applied.notification_enabled ? "true" : "false",
+                         notify ? "true" : "false",
                          static_cast<unsigned long>(snap.applied.config_version + 1));
                 xQueueSend(control_requests_, &req, 0);
                 next.printf(
@@ -563,12 +555,14 @@ void NetworkRuntime::serviceLocalStream(uint32_t now) {
                     "Content-Type: application/json\r\n"
                     "Access-Control-Allow-Origin: *\r\n"
                     "Connection: close\r\n\r\n"
-                    "{\"ok\":true,\"buzzer_enabled\":%s,\"buzzer_duration\":%lu}\n",
+                    "{\"ok\":true,\"buzzer_enabled\":%s,\"buzzer_duration\":%lu,\"notification_enabled\":%s}\n",
                     enable ? "true" : "false",
-                    static_cast<unsigned long>(durationSec));
+                    static_cast<unsigned long>(durationSec),
+                    notify ? "true" : "false");
                 next.stop();
                 return;
             }
+            if (stream_client_) stream_client_.stop();
             next.print(
                 "HTTP/1.1 200 OK\r\n"
                 "Content-Type: multipart/x-mixed-replace; boundary=frame\r\n"
@@ -576,6 +570,7 @@ void NetworkRuntime::serviceLocalStream(uint32_t now) {
                 "Cache-Control: no-store, no-cache\r\n"
                 "Connection: close\r\n\r\n");
             stream_client_ = next;
+            stream_client_.setNoDelay(true);
             last_stream_frame_ms_ = 0;
             Serial.println("LOCAL_STREAM_CLIENT_CONNECTED");
         }
@@ -610,7 +605,7 @@ void NetworkRuntime::localHttpTaskEntry(void* arg) {
 void NetworkRuntime::runLocalHttp() {
     for (;;) {
         serviceLocalStream(millis());
-        vTaskDelay(pdMS_TO_TICKS(15));
+        vTaskDelay(pdMS_TO_TICKS((stream_client_ && stream_client_.connected()) ? 1 : 15));
     }
 }
 
@@ -679,8 +674,35 @@ void NetworkRuntime::run() {
                                )) {
             // One control-plane HTTP transaction per network iteration.
         } else {
+            if (local_test_offline_requested_.exchange(false)) {
+                EventRecord ev{};
+                const char* devId = settings_.supabase.device_id ? settings_.supabase.device_id : "SD-1CA4E24185C8";
+                snprintf(ev.event_id, sizeof(ev.event_id), "%s-OFFLINE-%08lx",
+                         devId, static_cast<unsigned long>(esp_random()));
+                snprintf(ev.boot_id, sizeof(ev.boot_id), "OFFLINE");
+                ev.type = EventType::DoorOpen;
+                ev.door = DoorState::Open;
+                ev.observed_ms = now;
+                ev.confirmed_ms = now;
+                ev.image_ready_ms = now;
+                ev.capture_requested = true;
+                ev.image_status = ImageStatus::Error;
+                ev.time_valid = false;
+                SyncSettings off = settings_;
+                off.wifi_connected = false;
+                off.tls_time_valid = false;
+                const SyncResult r = sync_.deliver(ev, nullptr, off);
+                Serial.printf("TEST_SD_OFFLINE id=%s disposition=%u pending_io=%u\n",
+                              ev.event_id, static_cast<unsigned>(r.disposition),
+                              static_cast<unsigned>(r.pending));
+            }
             if (local_test_capture_requested_.exchange(false) && stream_camera_ && wifi_.connected()) {
                 if (stream_camera_->ready() || stream_camera_->begin() == CameraResult::Ok) {
+                    for (int i = 0; i < 2; ++i) {
+                        CameraFrame stale;
+                        stream_camera_->capture(stale);
+                        vTaskDelay(pdMS_TO_TICKS(50));
+                    }
                     CameraFrame frame;
                     if (stream_camera_->capture(frame) == CameraResult::Ok && frame.valid() &&
                         frame.size() <= cfg::CAMERA_MAX_JPEG_BYTES) {
@@ -701,7 +723,14 @@ void NetworkRuntime::run() {
                         if (et.valid) strcpy(ev.timestamp_utc, et.utc);
                         settings_.wifi_connected = wifi_.connected();
                         settings_.tls_time_valid = wifi_.connected();
-                        sync_.deliver(ev, &frame, settings_);
+                        SyncResult r = sync_.deliver(ev, &frame, settings_);
+                        if (r.disposition != SyncDisposition::Synced && wifi_.connected()) {
+                            vTaskDelay(pdMS_TO_TICKS(1000));
+                            r = sync_.deliver(ev, &frame, settings_);
+                        }
+                        Serial.printf("LOCAL_TEST_CAPTURE id=%s disp=%u bytes=%u\n",
+                                      ev.event_id, static_cast<unsigned>(r.disposition),
+                                      static_cast<unsigned>(frame.size()));
                     }
                 }
             }

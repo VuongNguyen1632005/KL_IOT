@@ -133,6 +133,11 @@ bool EventRuntime::capture(CameraFrame& frame) {
     }
     if (active_remote_ &&
         (remote_abort_ = checkRemote(*active_remote_)) != ExecutionDecision::Allowed) return false;
+    {
+        CameraFrame stale;
+        camera_.capture(stale);
+    }
+    vTaskDelay(pdMS_TO_TICKS(50));
     return camera_.capture(frame) == CameraResult::Ok;
 }
 

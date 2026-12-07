@@ -39,6 +39,7 @@ public:
     void publishControlSnapshot(const ControlSnapshot& snapshot);
     void setStreamCamera(Camera* camera) { stream_camera_ = camera; }
     bool takeStopBuzzerRequest() { return stop_buzzer_requested_.exchange(false); }
+    bool takeBeepRequest() { return beep_requested_.exchange(false); }
     const char* commandDeviceId() const override {
         return provisioned_.load() ? settings_.firebase.device_id : nullptr;
     }
@@ -96,7 +97,9 @@ private:
     WiFiClient stream_client_;
     bool stream_server_started_ = false;
     std::atomic<bool> stop_buzzer_requested_{false};
+    std::atomic<bool> beep_requested_{false};
     std::atomic<bool> local_test_capture_requested_{false};
+    std::atomic<bool> local_test_offline_requested_{false};
     TaskHandle_t local_http_task_ = nullptr;
     static void localHttpTaskEntry(void* arg);
     void runLocalHttp();
