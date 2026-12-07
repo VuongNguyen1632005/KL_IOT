@@ -30,6 +30,7 @@ class _MonitorTabState extends State<MonitorTab> {
   bool? _localDoorOpen;
   bool _localOnline = false;
   Timer? _doorPollTimer;
+  Timer? _overviewPollTimer;
 
   @override
   void initState() {
@@ -37,12 +38,22 @@ class _MonitorTabState extends State<MonitorTab> {
     _load();
     _pollLocalDoor();
     _doorPollTimer = Timer.periodic(const Duration(seconds: 2), (_) => _pollLocalDoor());
+    _overviewPollTimer = Timer.periodic(const Duration(seconds: 4), (_) => _silentRefreshOverview());
   }
 
   @override
   void dispose() {
     _doorPollTimer?.cancel();
+    _overviewPollTimer?.cancel();
     super.dispose();
+  }
+
+  Future<void> _silentRefreshOverview() async {
+    if (!mounted) return;
+    try {
+      final data = await widget.api.getOverview(widget.deviceId);
+      if (mounted) setState(() => _overview = data);
+    } catch (_) {}
   }
 
   Future<void> _pollLocalDoor() async {
