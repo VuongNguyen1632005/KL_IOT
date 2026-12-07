@@ -1,4 +1,7 @@
+import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import '../models/doorguard_models.dart';
 import '../services/api_service.dart';
@@ -24,11 +27,44 @@ class _MonitorTabState extends State<MonitorTab> {
   bool _loading = true;
   bool _updatingArm = false;
   String? _error;
+  bool? _localDoorOpen;
+  bool _localOnline = false;
+  Timer? _doorPollTimer;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _pollLocalDoor();
+    _doorPollTimer = Timer.periodic(const Duration(seconds: 2), (_) => _pollLocalDoor());
+  }
+
+  @override
+  void dispose() {
+    _doorPollTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _pollLocalDoor() async {
+    try {
+      final res = await http
+          .get(Uri.http('10.174.105.48:81', '/status'))
+          .timeout(const Duration(seconds: 2));
+      if (res.statusCode == 200 && mounted) {
+        final data = jsonDecode(res.body);
+        if (data is Map && data['door_open'] is bool) {
+          final isOpen = data['door_open'] as bool;
+          if (_localDoorOpen != isOpen || !_localOnline) {
+            setState(() {
+              _localDoorOpen = isOpen;
+              _localOnline = true;
+            });
+          }
+        }
+      }
+    } catch (_) {
+      if (mounted && _localOnline) setState(() => _localOnline = false);
+    }
   }
 
   Future<void> _load() async {
@@ -47,31 +83,29 @@ class _MonitorTabState extends State<MonitorTab> {
   }
 
   Future<void> _toggleArmed() async {
-    final ov = _overview;
-    if (ov == null) return;
     setState(() => _updatingArm = true);
     try {
-      final targetArmed = !ov.desiredConfig.armed;
-      await widget.api.updateConfig(widget.deviceId, armed: targetArmed);
+      final res = await http
+          .get(Uri.http('10.174.105.48:81', '/stop_buzzer'))
+          .timeout(const Duration(seconds: 3));
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             behavior: SnackBarBehavior.floating,
             content: Text(
-              targetArmed
-                  ? 'Đã gửi lệnh BẬT bảo vệ — chờ ESP32-CAM xác nhận'
-                  : 'Đã gửi lệnh TẮT bảo vệ — chờ ESP32-CAM xác nhận',
+              res.statusCode == 200
+                  ? 'Đã tắt còi báo động!'
+                  : 'ESP32 phản hồi lỗi HTTP ${res.statusCode}',
             ),
           ),
         );
       }
-      await _load();
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          const SnackBar(
             behavior: SnackBarBehavior.floating,
-            content: Text('Lỗi gửi cấu hình: $e'),
+            content: Text('Không kết nối được ESP32 cục bộ (10.174.105.48:81)'),
           ),
         );
       }
@@ -128,9 +162,9 @@ class _MonitorTabState extends State<MonitorTab> {
             child: Row(
               children: [
                 _StatusPill(
-                  label: ov.deviceOnline ? 'ESP32 Online' : 'ESP32 Offline',
-                  color: ov.deviceOnline ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
-                  icon: ov.deviceOnline ? Icons.wifi_rounded : Icons.wifi_off_rounded,
+                  label: (_localOnline || ov.deviceOnline) ? 'ESP32 Online' : 'ESP32 Offline',
+                  color: (_localOnline || ov.deviceOnline) ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
+                  icon: (_localOnline || ov.deviceOnline) ? Icons.wifi_rounded : Icons.wifi_off_rounded,
                 ),
                 const SizedBox(width: 8),
                 _StatusPill(
@@ -199,45 +233,13 @@ class _MonitorTabState extends State<MonitorTab> {
                       : 'Chế độ tạm tắt báo động',
                   style: const TextStyle(fontSize: 13, color: Color(0xFF475569)),
                 ),
-                if (pendingSync) ...[
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFEF3C7),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFFCD34D)),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFFB45309)),
-                        ),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: Text(
-                            'Đang chờ ESP32 xác nhận v${ov.desiredConfig.configVersion} (hiện v${ov.heartbeat.appliedConfigVersion})',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF92400E),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
                 const SizedBox(height: 18),
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton(
                     onPressed: _updatingArm ? null : _toggleArmed,
                     style: FilledButton.styleFrom(
-                      backgroundColor: armedActual ? const Color(0xFFDC2626) : const Color(0xFF1967D2),
+                      backgroundColor: const Color(0xFFDC2626),
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(vertical: 15),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -247,9 +249,7 @@ class _MonitorTabState extends State<MonitorTab> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Text(
-                          _updatingArm
-                              ? 'ĐANG GỬI LỆNH...'
-                              : (ov.desiredConfig.armed ? 'TẮT BÁO ĐỘNG' : 'BẬT BÁO ĐỘNG'),
+                          _updatingArm ? 'ĐANG TẮT CÒI...' : 'TẮT CÒI BÁO ĐỘNG',
                           style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, letterSpacing: 0.4),
                         ),
                         const SizedBox(width: 6),
@@ -296,16 +296,16 @@ class _MonitorTabState extends State<MonitorTab> {
                               height: 8,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                color: ov.heartbeat.doorOpen ? const Color(0xFFDC2626) : const Color(0xFF16A34A),
+                                color: (_localDoorOpen ?? ov.heartbeat.doorOpen) ? const Color(0xFFDC2626) : const Color(0xFF16A34A),
                               ),
                             ),
                             const SizedBox(width: 6),
                             Text(
-                              ov.heartbeat.doorOpen ? 'ĐANG MỞ' : 'ĐANG ĐÓNG',
+                              (_localDoorOpen ?? ov.heartbeat.doorOpen) ? 'ĐANG MỞ' : 'ĐANG ĐÓNG',
                               style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w800,
-                                color: ov.heartbeat.doorOpen ? const Color(0xFFDC2626) : const Color(0xFF16A34A),
+                                color: (_localDoorOpen ?? ov.heartbeat.doorOpen) ? const Color(0xFFDC2626) : const Color(0xFF16A34A),
                               ),
                             ),
                           ],
@@ -499,7 +499,11 @@ class _MonitorTabState extends State<MonitorTab> {
             child: OutlinedButton.icon(
               onPressed: () => Navigator.of(context).push(
                 MaterialPageRoute(
-                  builder: (_) => LiveCameraScreen(initialStreamUrl: ov.heartbeat.streamUrl),
+                  builder: (_) => LiveCameraScreen(
+                    initialStreamUrl: ov.heartbeat.streamUrl.isNotEmpty
+                        ? ov.heartbeat.streamUrl
+                        : 'https://firebase-ingress.onrender.com/stream/${widget.deviceId}',
+                  ),
                 ),
               ),
               icon: const Icon(Icons.videocam_rounded),

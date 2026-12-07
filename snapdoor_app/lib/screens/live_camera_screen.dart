@@ -31,14 +31,8 @@ class _LiveCameraScreenState extends State<LiveCameraScreen> {
   @override
   void initState() {
     super.initState();
-    _urlCtrl = TextEditingController(
-      text: widget.initialStreamUrl.isNotEmpty
-          ? widget.initialStreamUrl
-          : 'http://192.168.1.100:81/stream',
-    );
-    if (widget.initialStreamUrl.isNotEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _startStream());
-    }
+    _urlCtrl = TextEditingController(text: 'http://10.174.105.48:81/stream');
+    WidgetsBinding.instance.addPostFrameCallback((_) => _startStream());
   }
 
   @override
@@ -70,7 +64,7 @@ class _LiveCameraScreenState extends State<LiveCameraScreen> {
 
     try {
       final request = http.Request('GET', uri);
-      final response = await client.send(request).timeout(const Duration(seconds: 10));
+      final response = await client.send(request).timeout(const Duration(seconds: 20));
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw Exception('ESP32-CAM trả về HTTP ${response.statusCode}');
       }
@@ -290,24 +284,6 @@ class _LiveCameraScreenState extends State<LiveCameraScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text(
-                    'ĐỊA CHỈ LUỒNG ESP32-CAM (MJPEG)',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF64748B),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _urlCtrl,
-                    decoration: const InputDecoration(
-                      hintText: 'http://192.168.1.100:81/stream',
-                      prefixIcon: Icon(Icons.link_rounded),
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
                   FilledButton.icon(
                     onPressed: _connecting ? null : (_streaming ? _stopStream : _startStream),
                     icon: Icon(_streaming ? Icons.stop_rounded : Icons.play_arrow_rounded),

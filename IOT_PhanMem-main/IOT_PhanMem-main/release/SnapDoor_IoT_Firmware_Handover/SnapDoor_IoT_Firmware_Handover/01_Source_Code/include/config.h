@@ -57,7 +57,7 @@ constexpr bool BUZZER_RETRIGGER_RESTARTS_TIMER   = true;
 // ---------------------------------------------------------------------------
 enum class FrameSize : uint8_t { QVGA, VGA, SVGA, XGA, UXGA };
 enum class PixelFormat : uint8_t { Jpeg };
-constexpr FrameSize   CAMERA_DEFAULT_FRAME_SIZE = FrameSize::VGA;
+constexpr FrameSize   CAMERA_DEFAULT_FRAME_SIZE = FrameSize::QVGA;
 constexpr PixelFormat CAMERA_FORMAT             = PixelFormat::Jpeg;
 // P-019: local capture safety limits, not the Cloud image-size contract (O-002).
 constexpr FrameSize CAMERA_NO_PSRAM_FRAME_SIZE = FrameSize::QVGA;
@@ -122,8 +122,8 @@ constexpr uint32_t NETWORK_TICK_MS = 100;
 // ---------------------------------------------------------------------------
 constexpr uint32_t HEARTBEAT_INTERVAL_MS    = 30000;
 constexpr uint32_t OFFLINE_THRESHOLD_MS     = 90000;
-constexpr uint32_t CONFIG_POLL_INTERVAL_MS  = 5000;
-constexpr uint32_t COMMAND_POLL_INTERVAL_MS = 3000;
+constexpr uint32_t CONFIG_POLL_INTERVAL_MS  = 30000;
+constexpr uint32_t COMMAND_POLL_INTERVAL_MS = 4000;
 constexpr uint32_t COMMAND_EXPIRY_SEC       = 60;
 // P-027: bounded control-plane handoff; no blocking wait in the control loop.
 constexpr uint32_t CONTROL_REQUEST_QUEUE_SIZE = 2;

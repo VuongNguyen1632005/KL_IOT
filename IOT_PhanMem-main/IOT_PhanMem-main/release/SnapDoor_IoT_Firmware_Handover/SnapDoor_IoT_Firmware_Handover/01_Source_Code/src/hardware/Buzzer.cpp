@@ -22,9 +22,8 @@ bool Buzzer::start(uint32_t nowMs, uint32_t durationSec) {
 }
 
 void Buzzer::update(uint32_t nowMs) {
-    const bool wasActive = timer_.active();
     timer_.update(nowMs);
-    if (wasActive != timer_.active()) writeLevel();
+    writeLevel();
 }
 
 void Buzzer::applyConfig(const ConfigSnapshot& config) {
@@ -38,10 +37,12 @@ void Buzzer::stop() {
 
 void Buzzer::writeLevel() {
     if (!hardwareEnabled_) return;
+    // Pulse 250ms ON / 250ms OFF when active to reduce average current and brownout risk.
+    const bool pulseOn = timer_.active() && ((millis() % 500U) < 250U);
     if (cfg::BUZZER_ACTIVE_LEVEL_HIGH) {
-        digitalWrite(cfg::BUZZER_GPIO, timer_.active() ? HIGH : LOW);
+        digitalWrite(cfg::BUZZER_GPIO, pulseOn ? HIGH : LOW);
         pinMode(cfg::BUZZER_GPIO, OUTPUT);
-    } else if (timer_.active()) {
+    } else if (pulseOn) {
         digitalWrite(cfg::BUZZER_GPIO, LOW);
         pinMode(cfg::BUZZER_GPIO, OUTPUT);
     } else {

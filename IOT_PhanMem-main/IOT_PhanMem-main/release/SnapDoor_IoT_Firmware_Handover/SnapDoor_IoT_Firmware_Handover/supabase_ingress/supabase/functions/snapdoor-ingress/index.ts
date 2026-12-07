@@ -64,7 +64,7 @@ Deno.serve(async (req: Request) => {
     const reqBody =
       req.method === "GET" || req.method === "HEAD"
         ? undefined
-        : await req.text();
+        : new Uint8Array(await req.arrayBuffer());
     const fwdHeaders: Record<string, string> = { Authorization: auth };
     const ct = req.headers.get("content-type");
     if (ct) fwdHeaders["Content-Type"] = ct;

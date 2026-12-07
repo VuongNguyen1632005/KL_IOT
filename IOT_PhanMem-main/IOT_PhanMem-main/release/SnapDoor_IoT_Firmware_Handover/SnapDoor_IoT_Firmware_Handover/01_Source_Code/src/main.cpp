@@ -176,6 +176,7 @@ void setup() {
     eventRuntime.bindHandoff(networkRuntime);
     eventRuntime.bindRemoteSink(networkRuntime);
     eventRuntime.bindTime(timeService);
+    networkRuntime.setStreamCamera(&eventRuntime.camera());
 #if SNAPDOOR_HAS_LOCAL_SECRETS
 #if defined(SECRET_DEVICE_TOKEN)
     {
@@ -234,6 +235,7 @@ void setup() {
 
 void loop() {
     const uint32_t nowMs = millis();
+    if (networkRuntime.takeStopBuzzerRequest()) buzzer.stop();
     buzzer.update(nowMs);
     const DoorTransition transition = door.poll(nowMs);
     ControlRequest remote{};

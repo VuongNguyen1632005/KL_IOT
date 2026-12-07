@@ -1,5 +1,9 @@
+import 'dart:async';
+import 'dart:convert';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:http/http.dart' as http;
 import '../services/api_service.dart';
 import 'event_detail_screen.dart';
 import 'history_tab.dart';
@@ -22,6 +26,13 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _currentIndex = 0;
+  final FlutterLocalNotificationsPlugin _localNotif = FlutterLocalNotificationsPlugin();
+  Timer? _pollTimer;
+  Timer? _localDoorTimer;
+  String? _lastSeenEventId;
+  bool? _lastLocalDoorOpen;
+  DateTime? _lastLocalAlertAt;
+  bool _notifyEnabled = true;
 
   static const _titles = [
     'DoorGuard',
@@ -35,6 +46,111 @@ class _HomeShellState extends State<HomeShell> {
   void initState() {
     super.initState();
     _initFcm();
+    _initLocalNotifications();
+  }
+
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    _localDoorTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _initLocalNotifications() async {
+    try {
+      const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
+      await _localNotif.initialize(
+        const InitializationSettings(android: androidInit),
+        onDidReceiveNotificationResponse: (resp) async {
+          final eventId = resp.payload;
+          if (eventId == null || eventId.isEmpty || !mounted) return;
+          try {
+            final ev = await widget.api.getEventDetail(eventId);
+            if (!mounted) return;
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => EventDetailScreen(api: widget.api, event: ev),
+              ),
+            );
+          } catch (_) {}
+        },
+      );
+      await _localNotif
+          .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+          ?.requestNotificationsPermission();
+    } catch (_) {}
+
+    _pollTimer = Timer.periodic(const Duration(seconds: 5), (_) => _checkNewEvent());
+    _checkNewEvent();
+    _localDoorTimer = Timer.periodic(const Duration(seconds: 1), (_) => _checkLocalDoorAlert());
+  }
+
+  Future<void> _checkLocalDoorAlert() async {
+    if (!mounted) return;
+    try {
+      final res = await http
+          .get(Uri.http('10.174.105.48:81', '/status'))
+          .timeout(const Duration(milliseconds: 900));
+      if (res.statusCode != 200) return;
+      final data = jsonDecode(res.body);
+      if (data is! Map || data['door_open'] is! bool) return;
+      final isOpen = data['door_open'] as bool;
+      final prev = _lastLocalDoorOpen;
+      _lastLocalDoorOpen = isOpen;
+      if (prev == false && isOpen == true) {
+        if (!_notifyEnabled) return;
+        final now = DateTime.now();
+        if (_lastLocalAlertAt != null && now.difference(_lastLocalAlertAt!).inSeconds < 8) {
+          return;
+        }
+        _lastLocalAlertAt = now;
+        const androidDetails = AndroidNotificationDetails(
+          'snapdoor_alerts',
+          'Cảnh báo mở cửa',
+          channelDescription: 'Thông báo tức thì khi phát hiện mở cửa',
+          importance: Importance.max,
+          priority: Priority.high,
+        );
+        await _localNotif.show(
+          now.millisecondsSinceEpoch ~/ 1000,
+          'Cảnh báo mở cửa!',
+          'Phát hiện cửa vừa mở — đang tải ảnh lên Cloud...',
+          const NotificationDetails(android: androidDetails),
+        );
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _checkNewEvent() async {
+    if (!mounted) return;
+    try {
+      final ov = await widget.api.getOverview(_deviceId);
+      _notifyEnabled = ov.desiredConfig.notifyEnabled;
+      final latest = ov.latestEvent;
+      if (latest == null) return;
+      if (_lastSeenEventId == null) {
+        _lastSeenEventId = latest.eventId;
+        return;
+      }
+      if (latest.eventId != _lastSeenEventId) {
+        _lastSeenEventId = latest.eventId;
+        if (!_notifyEnabled) return;
+        const androidDetails = AndroidNotificationDetails(
+          'snapdoor_alerts',
+          'Cảnh báo mở cửa',
+          channelDescription: 'Thông báo khi phát hiện mở cửa và có ảnh mới',
+          importance: Importance.max,
+          priority: Priority.high,
+        );
+        await _localNotif.show(
+          latest.eventId.hashCode,
+          'Cảnh báo mở cửa!',
+          'Phát hiện sự kiện mới (${latest.eventId}) — chạm để xem ảnh',
+          const NotificationDetails(android: androidDetails),
+          payload: latest.eventId,
+        );
+      }
+    } catch (_) {}
   }
 
   Future<void> _initFcm() async {

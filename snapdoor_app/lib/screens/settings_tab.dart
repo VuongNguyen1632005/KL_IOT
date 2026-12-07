@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import '../models/doorguard_models.dart';
 import '../services/api_service.dart';
 import 'live_camera_screen.dart';
@@ -24,6 +25,7 @@ class _SettingsTabState extends State<SettingsTab> {
   bool _loading = true;
   RemoteCommand? _lastCommand;
   bool _sendingCmd = false;
+  bool _localOnline = false;
 
   @override
   void initState() {
@@ -35,7 +37,19 @@ class _SettingsTabState extends State<SettingsTab> {
     setState(() => _loading = _overview == null);
     try {
       final data = await widget.api.getOverview(widget.deviceId);
-      if (mounted) setState(() => _overview = data);
+      bool localOk = false;
+      try {
+        final ping = await http
+            .get(Uri.http('10.174.105.48:81', '/status'))
+            .timeout(const Duration(seconds: 2));
+        localOk = ping.statusCode == 200;
+      } catch (_) {}
+      if (mounted) {
+        setState(() {
+          _overview = data;
+          _localOnline = localOk;
+        });
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -53,9 +67,34 @@ class _SettingsTabState extends State<SettingsTab> {
         buzzerDurationSec: buzzerDurationSec,
         notifyEnabled: notifyEnabled,
       );
+      String feedback = 'Đã cập nhật cấu hình';
+      if (buzzerEnabled != null || buzzerDurationSec != null) {
+        final params = <String, String>{};
+        if (buzzerEnabled != null) params['enabled'] = buzzerEnabled ? '1' : '0';
+        if (buzzerDurationSec != null) params['duration'] = '$buzzerDurationSec';
+        try {
+          final localUri = Uri.http('10.174.105.48:81', '/buzzer', params);
+          final res = await http.get(localUri).timeout(const Duration(seconds: 3));
+          if (res.statusCode == 200) {
+            if (buzzerEnabled != null) {
+              feedback = buzzerEnabled ? 'ESP32 phản hồi: Đã BẬT còi hú!' : 'ESP32 phản hồi: Đã TẮT còi hú!';
+            } else {
+              feedback = 'ESP32 phản hồi: Đã đặt thời gian hú ${buzzerDurationSec}s!';
+            }
+          } else {
+            feedback = 'ESP32 phản hồi lỗi HTTP ${res.statusCode}';
+          }
+        } catch (_) {
+          feedback = 'Không kết nối được ESP32 cục bộ (10.174.105.48:81)';
+        }
+      } else if (notifyEnabled != null) {
+        feedback = notifyEnabled
+            ? 'Đã BẬT thông báo đẩy trên App!'
+            : 'Đã TẮT thông báo đẩy trên App!';
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Đã gửi cấu hình mới — chờ ESP32-CAM áp dụng')),
+          SnackBar(content: Text(feedback)),
         );
       }
       await _load();
@@ -71,12 +110,36 @@ class _SettingsTabState extends State<SettingsTab> {
   Future<void> _runCommand(String type) async {
     setState(() => _sendingCmd = true);
     try {
+      String localMsg = '';
+      if (type == 'test_buzzer' || type == 'test_capture') {
+        try {
+          final localUri = Uri.http('10.174.105.48:81', '/$type');
+          final res = await http.get(localUri).timeout(const Duration(seconds: 15));
+          if (res.statusCode == 200) {
+            if (type == 'test_buzzer') {
+              localMsg = 'ESP32 đã thực hiện Test còi thành công!';
+            } else if (res.body.contains('"uploaded":true')) {
+              localMsg = 'ESP32 đã chụp ảnh & tải lên Cloud thành công!';
+            } else {
+              localMsg = 'ESP32 đã chụp nhưng chưa tải được lên Cloud';
+            }
+          } else {
+            localMsg = 'ESP32 phản hồi lỗi HTTP ${res.statusCode}';
+          }
+        } catch (_) {
+          localMsg = 'Không kết nối được ESP32 cục bộ (10.174.105.48:81)';
+        }
+      }
       final cmd = await widget.api.createCommand(widget.deviceId, type);
       if (mounted) setState(() => _lastCommand = cmd);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Đã gửi lệnh $type (${cmd.commandId}) — đang chờ ACK từ thiết bị'),
+            content: Text(
+              localMsg.isNotEmpty
+                  ? localMsg
+                  : 'Đã gửi lệnh $type (${cmd.commandId}) — đang chờ ACK từ thiết bị',
+            ),
           ),
         );
       }
@@ -182,10 +245,10 @@ class _SettingsTabState extends State<SettingsTab> {
                 ListTile(
                   title: const Text('Kết nối'),
                   trailing: Text(
-                    ov.deviceOnline ? '● Online (REST)' : '● Offline',
+                    (_localOnline || ov.deviceOnline) ? '● Online' : '● Offline',
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
-                      color: ov.deviceOnline ? Colors.green : Colors.red,
+                      color: (_localOnline || ov.deviceOnline) ? Colors.green : Colors.red,
                     ),
                   ),
                 ),
@@ -212,7 +275,11 @@ class _SettingsTabState extends State<SettingsTab> {
                   trailing: const Icon(Icons.videocam_outlined),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
-                      builder: (_) => LiveCameraScreen(initialStreamUrl: ov.heartbeat.streamUrl),
+                      builder: (_) => LiveCameraScreen(
+                        initialStreamUrl: ov.heartbeat.streamUrl.isNotEmpty
+                            ? ov.heartbeat.streamUrl
+                            : 'https://firebase-ingress.onrender.com/stream/${widget.deviceId}',
+                      ),
                     ),
                   ),
                 ),
@@ -237,38 +304,6 @@ class _SettingsTabState extends State<SettingsTab> {
               ),
             ),
           ],
-
-          const SizedBox(height: 16),
-          const _SectionHeader('STAGING DEMO (GIẢ LẬP FAILOVER & ESP32)'),
-          Card(
-            child: Column(
-              children: [
-                SwitchListTile(
-                  title: const Text('Giả lập sập Firebase (test Supabase backup)'),
-                  subtitle: Text(
-                    ov.cloudHealth.firebaseHealthy
-                        ? 'Firebase đang hoạt động bình thường'
-                        : 'Firebase đang tắt — hệ thống tự chuyển sang Supabase',
-                  ),
-                  value: !ov.cloudHealth.firebaseHealthy,
-                  onChanged: (outage) async {
-                    await widget.api.simulateOutage(firebase: outage);
-                    await _load();
-                  },
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.sync),
-                  title: const Text('Giả lập ESP32 xác nhận cấu hình (ACK)'),
-                  subtitle: const Text('Đồng bộ applied_config_version với desired config'),
-                  onTap: () async {
-                    await widget.api.simulateEsp32Sync(widget.deviceId);
-                    await _load();
-                  },
-                ),
-              ],
-            ),
-          ),
 
           const SizedBox(height: 20),
           OutlinedButton.icon(
